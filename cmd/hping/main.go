@@ -17,6 +17,7 @@ type IPInfo struct {
 	Count        int
 	SuccessCount int
 	Start        time.Time
+	Elapsed      time.Duration
 }
 
 func main() {
@@ -42,10 +43,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 验证网络类型
-	if network != ping.NetworkIPv4ICMP && network != ping.NetworkIPv6ICMP && network != ping.NetworkIPv4UDP && network != ping.NetworkIPv6UDP {
-		fmt.Fprintln(os.Stderr, "错误: 不支持的网络类型")
-		os.Exit(1)
+	// 创建 Pinger
+	pinger, err := ping.NewPinger(network, "", nil)
+	if err != nil {
+		log.Fatalf("创建 Pinger 失败: %v", err)
 	}
 
 	// 解析 IP 地址
@@ -68,34 +69,16 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 创建 Pinger
-	pinger, err := ping.NewPinger(network, "", nil)
-	if err != nil {
-		log.Fatalf("创建 Pinger 失败: %v", err)
-	}
-
-	// 创建通道
-	resultCh := make(chan *ping.PingResult, 100)
-	// 创建 NoblockWithChan
-	noblock := ping.NewNoblockWithChan(resultCh)
-
-	// 启动接收协程
-	go func() {
-		err := pinger.RunRecv(noblock.OnRecv)
-		if err != nil {
-			log.Printf("RunRecv 错误: %v", err)
-		}
-	}()
-
-	// 启动处理结果协程
-	go func() {
-		for result := range resultCh {
+	var noblock ping.Noblock
+	noblock.Callback = func(array []*ping.PingResult) {
+		for _, result := range array {
 			ipStr := result.Addr.String()
 			if info, ok := ipInfos[ipStr]; ok {
 				info.SuccessCount++
+				info.Elapsed = time.Since(info.Start)
 			}
 		}
-	}()
+	}
 
 	// 启动发送协程
 	go func() {
@@ -114,19 +97,18 @@ func main() {
 		// 等待所有回复或超时
 		time.Sleep(timeout)
 		pinger.Close()
-		close(resultCh)
 	}()
 
-	// 等待发送完成
-	time.Sleep(time.Duration(count)*interval + timeout + 1*time.Second)
-
+	err = pinger.RunRecv(noblock.OnRecv)
+	if err != nil {
+		log.Printf("RunRecv 错误: %v", err)
+	}
 	// 统计结果
 	for ipStr, info := range ipInfos {
-		elapsed := time.Since(info.Start)
 		fmt.Printf("\n--- %s ping 统计 ---\n", ipStr)
 		fmt.Printf("%d 个包发送, %d 个包接收, %.1f%% 丢失\n", info.Count, info.SuccessCount, float64(info.Count-info.SuccessCount)/float64(info.Count)*100)
 		if info.SuccessCount > 0 {
-			fmt.Printf("往返时间: 平均 = %v\n", elapsed/time.Duration(info.SuccessCount))
+			fmt.Printf("往返时间: 平均 = %v\n", info.Elapsed/time.Duration(info.SuccessCount))
 		}
 	}
 }

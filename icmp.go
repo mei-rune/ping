@@ -21,10 +21,10 @@ var ResultPool = sync.Pool{New: func() interface{} {
 
 const (
 	// Network types
-	NetworkIPv4ICMP   = "ip4:icmp"
-	NetworkIPv6ICMP   = "ip6:ipv6-icmp"
-	NetworkIPv4UDP    = "udp4"
-	NetworkIPv6UDP    = "udp6"
+	NetworkIPv4ICMP = "ip4:icmp"
+	NetworkIPv6ICMP = "ip6:ipv6-icmp"
+	NetworkIPv4UDP  = "udp4"
+	NetworkIPv6UDP  = "udp6"
 
 	// ICMP protocol numbers (from IANA)
 	ProtocolICMP     = 1  // ICMPv4 protocol number
@@ -90,7 +90,7 @@ func NewPinger(network, laddr string, echo []byte) (*Pinger, error) {
 	}
 
 	if nil == echo || 0 == len(echo) {
-		echo = bytes.Repeat([]byte("go"), 12)
+		echo = bytes.Repeat([]byte("go"), 16)
 	}
 
 	isIPv6 := network == NetworkIPv6ICMP || network == NetworkIPv6UDP
@@ -114,8 +114,6 @@ func NewPinger(network, laddr string, echo []byte) (*Pinger, error) {
 	}
 	return icmp, nil
 }
-
-
 
 func (pinger *Pinger) IsClose() bool {
 	return atomic.LoadInt32(&pinger.isClosed) != 0
@@ -236,6 +234,16 @@ type Noblock struct {
 	cached  []*PingResult
 }
 
+
+func (nb *Noblock) SetCallbackWithChan(c chan *PingResult) *Noblock{
+	nb.Callback = func(data []*PingResult) {
+		for _, pr := range data {
+			c <- pr
+		}
+	}
+	return nb
+}
+
 var ResultArrayPool = sync.Pool{New: func() interface{} {
 	return make([]*PingResult, 0, 10)
 }}
@@ -265,7 +273,9 @@ func (nb *Noblock) OnRecv(pingResult *PingResult) {
 			if len(all) > 10 && nb.LogPrint != nil {
 				nb.LogPrint("队列有点堵了 - ", len(all))
 			}
-			ResultArrayPool.Put(all[:0])
+			if cap(all) < 1024 {
+				ResultArrayPool.Put(all[:0])
+			}
 		})
 
 		nb.cached = ResultArrayPool.Get().([]*PingResult)
@@ -276,12 +286,10 @@ func (nb *Noblock) OnRecv(pingResult *PingResult) {
 }
 
 func NewNoblockWithChan(c chan *PingResult) *Noblock {
-	nb := &Noblock{
-		Callback: func(data []*PingResult) {
-			for _, pr := range data {
-				c <- pr
-			}
-		},
-	}
-	return nb
+	nb := &Noblock{}
+	return nb.SetCallbackWithChan(c)
+}
+
+func InitNoblockWithChan(nb *Noblock, c chan *PingResult) *Noblock {
+	return nb.SetCallbackWithChan(c)
 }
