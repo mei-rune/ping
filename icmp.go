@@ -81,7 +81,7 @@ type Pinger struct {
 
 func NewPinger(network, laddr string, echo []byte) (*Pinger, error) {
 	if network != NetworkIPv4ICMP && network != NetworkIPv6ICMP && network != NetworkIPv4UDP && network != NetworkIPv6UDP {
-		return nil, errors.New("Unsupported network - " + network)
+		return nil, errors.New("unsupported network - " + network)
 	}
 
 	conn, err := icmp.ListenPacket(network, laddr)
@@ -89,7 +89,7 @@ func NewPinger(network, laddr string, echo []byte) (*Pinger, error) {
 		return nil, fmt.Errorf("ListenPacket(%q, %q) failed: %v", network, laddr, err)
 	}
 
-	if nil == echo || 0 == len(echo) {
+	if len(echo) == 0 {
 		echo = bytes.Repeat([]byte("go"), 16)
 	}
 
@@ -129,7 +129,7 @@ func (pinger *Pinger) Close() error {
 func (pinger *Pinger) Send(raddr string, echo []byte) error {
 	ra, err := net.ResolveIPAddr("ip", raddr)
 	if err != nil {
-		return fmt.Errorf("ResolveIPAddr failed: %v", err)
+		return fmt.Errorf("resolveIPAddr failed: %v", err)
 	}
 	return pinger.SendWithIPAddr(ra, pinger.id, pinger.seqnum, echo)
 }
@@ -145,37 +145,27 @@ func (pinger *Pinger) SendWithIPAddr(ra *net.IPAddr, id, seqnum uint16, echo []b
 		filler = pinger.echo
 	}
 
-	var msg *icmp.Message
+	var msg icmp.Message
+	msg.Code = 0
+	msg.Body = &icmp.Echo{
+		ID:   int(id),
+		Seq:  int(seqnum),
+		Data: filler,
+	}
 	if pinger.isIPv6 {
-		msg = &icmp.Message{
-			Type: ICMP6_ECHO_REQUEST,
-			Code: 0,
-			Body: &icmp.Echo{
-				ID:   int(id),
-				Seq:  int(seqnum),
-				Data: filler,
-			},
-		}
+		msg.Type = ICMP6_ECHO_REQUEST
 	} else {
-		msg = &icmp.Message{
-			Type: ICMP4_ECHO_REQUEST,
-			Code: 0,
-			Body: &icmp.Echo{
-				ID:   int(id),
-				Seq:  int(seqnum),
-				Data: filler,
-			},
-		}
+		msg.Type = ICMP4_ECHO_REQUEST
 	}
 
 	data, err := msg.Marshal(nil)
 	if err != nil {
-		return fmt.Errorf("Marshal failed: %v", err)
+		return fmt.Errorf("marshal failed: %v", err)
 	}
 
 	_, err = pinger.conn.WriteTo(data, ra)
 	if err != nil {
-		return fmt.Errorf("WriteTo failed: %v", err)
+		return fmt.Errorf("writeTo failed: %v", err)
 	}
 	return nil
 }
@@ -234,8 +224,7 @@ type Noblock struct {
 	cached  []*PingResult
 }
 
-
-func (nb *Noblock) SetCallbackWithChan(c chan *PingResult) *Noblock{
+func (nb *Noblock) SetCallbackWithChan(c chan *PingResult) *Noblock {
 	nb.Callback = func(data []*PingResult) {
 		for _, pr := range data {
 			c <- pr

@@ -14,7 +14,7 @@ func TestPrivilegedPinger(t *testing.T) {
 		t.Error(err)
 		return
 	}
-	
+
 	// 启动接收协程
 	ch := make(chan *PingResult, 1)
 	go func() {
@@ -25,13 +25,13 @@ func TestPrivilegedPinger(t *testing.T) {
 			t.Logf("RunRecv error: %v", err)
 		}
 	}()
-	
+
 	err = icmp.Send("127.0.0.1", nil)
 	if nil != err {
 		t.Error(err)
 		return
 	}
-	
+
 	// 等待接收回复
 	select {
 	case result := <-ch:
@@ -40,7 +40,7 @@ func TestPrivilegedPinger(t *testing.T) {
 		t.Error("Privileged Pinger: Timeout waiting for reply")
 		return
 	}
-	
+
 	// 关闭 Pinger
 	icmp.Close()
 }
@@ -52,7 +52,7 @@ func TestUnprivilegedPinger(t *testing.T) {
 		t.Error(err)
 		return
 	}
-	
+
 	// 启动接收协程
 	ch := make(chan *PingResult, 1)
 	go func() {
@@ -63,13 +63,13 @@ func TestUnprivilegedPinger(t *testing.T) {
 			t.Logf("RunRecv error: %v", err)
 		}
 	}()
-	
+
 	err = icmp.Send("127.0.0.1", nil)
 	if nil != err {
 		t.Error(err)
 		return
 	}
-	
+
 	// 等待接收回复
 	select {
 	case result := <-ch:
@@ -78,7 +78,7 @@ func TestUnprivilegedPinger(t *testing.T) {
 		t.Error("Unprivileged Pinger: Timeout waiting for reply")
 		return
 	}
-	
+
 	// 关闭 Pinger
 	icmp.Close()
 }
