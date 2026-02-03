@@ -27,12 +27,14 @@ func main() {
 		interval time.Duration
 		timeout  time.Duration
 		network  string
+		laddr string
 	)
 
 	flag.IntVar(&count, "c", 4, "发送 ping 请求的数量")
 	flag.DurationVar(&interval, "i", 1*time.Second, "发送 ping 请求的间隔")
 	flag.DurationVar(&timeout, "t", 5*time.Second, "ping 请求的超时时间")
 	flag.StringVar(&network, "n", ping.NetworkIPv4ICMP, "使用的网络类型")
+	flag.StringVar(&laddr, "a", "", "ping 请求的本地地址")
 	flag.Parse()
 
 	// 获取要 ping 的 IP 地址列表
@@ -44,7 +46,7 @@ func main() {
 	}
 
 	// 创建 Pinger
-	pinger, err := ping.NewPinger(network, "", nil)
+	pinger, err := ping.NewPinger(network, laddr, nil)
 	if err != nil {
 		log.Fatalf("创建 Pinger 失败: %v", err)
 	}
@@ -76,6 +78,8 @@ func main() {
 			if info, ok := ipInfos[ipStr]; ok {
 				info.SuccessCount++
 				info.Elapsed = time.Since(info.Start)
+			} else {
+				fmt.Println(ipStr)
 			}
 		}
 	}

@@ -163,7 +163,15 @@ func (pinger *Pinger) SendWithIPAddr(ra *net.IPAddr, id, seqnum uint16, echo []b
 		return fmt.Errorf("marshal failed: %v", err)
 	}
 
-	_, err = pinger.conn.WriteTo(data, ra)
+	if pinger.privileged {
+		_, err = pinger.conn.WriteTo(data, ra)
+	} else {
+		ua := &net.UDPAddr{
+				IP: ra.IP,
+				Port: 0,
+			}
+		_, err = pinger.conn.WriteTo(data, ua)
+	}
 	if err != nil {
 		return fmt.Errorf("writeTo failed: %v", err)
 	}
@@ -185,27 +193,49 @@ func (pinger *Pinger) RunRecv(cb func(*PingResult)) error {
 
 		msg, err := icmp.ParseMessage(pinger.proto, reply[:l])
 		if err != nil {
+			pingResult := ResultPool.Get().(*PingResult)
+			pingResult.Err = err
+			if pinger.privileged {
+				pingResult.Addr = ra
+			} else if ua, ok := ra.(*net.UDPAddr); ok {
+				pingResult.Addr = &net.IPAddr{
+					IP: ua.IP,
+				}
+			}
+			pingResult.Timestamp = time.Now()
+
+			cb(pingResult)
 			continue
 		}
 
 		if pinger.isIPv6 {
 			if msg.Type != ICMP6_ECHO_REPLY {
+				// fmt.Println("====", msg.Type)
 				continue
 			}
 		} else {
 			if msg.Type != ICMP4_ECHO_REPLY {
+				// fmt.Println("====", msg.Type)
 				continue
 			}
 		}
 
 		echo, ok := msg.Body.(*icmp.Echo)
 		if !ok {
+			// fmt.Println("====", msg.Type)
 			continue
 		}
 
 		pingResult := ResultPool.Get().(*PingResult)
 		pingResult.Err = nil
-		pingResult.Addr = ra
+
+		if pinger.privileged {
+			pingResult.Addr = ra
+		} else if ua, ok := ra.(*net.UDPAddr); ok {
+			pingResult.Addr = &net.IPAddr{
+				IP: ua.IP,
+			}
+		}
 		pingResult.ID = uint16(echo.ID)
 		pingResult.SeqNum = uint16(echo.Seq)
 		pingResult.Bytes = echo.Data
